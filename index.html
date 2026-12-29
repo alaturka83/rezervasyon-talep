@@ -378,19 +378,29 @@
         const RZ_BOOKINGS_PATH = 'rezervasyon/onayliRezervasyonlar';
         const RZ_TALEPLER_PATH = 'rezervasyon/talepler';
 
-        // Ntfy.sh üzerinden telefona anlık bildirim — yöneticinin telefonunda
-        // "ntfy" uygulaması bu konuya (topic) abone olduğunda, öğretmen bir
-        // talep gönderdiği anda uygulama kapalı olsa bile bildirim düşer.
-        // Sunucu tarafı gerekmez, doğrudan tarayıcıdan istek atılır.
-        const RZ_NTFY_TOPIC = 'rezerv-yunus-isa';
-        function ntfyGonder(baslik, govde) {
-            try {
-                fetch('https://ntfy.sh/' + RZ_NTFY_TOPIC, {
-                    method: 'POST',
-                    body: govde,
-                    headers: { 'Title': baslik, 'Priority': 'default', 'Tags': 'calendar' }
-                }).catch(() => {});
-            } catch (e) {}
+        // ============================================================
+        // BİLDİRİM ARACISI: ntfy.sh 16.12.2026'dan beri web sayfalarından
+        // doğrudan gönderimi engelliyor. Haber önce Google Apps Script'e
+        // (Kod.gs) gider, oradan ntfy'a iletilir. Konu adları Kod.gs'dedir.
+        // Script'i yayınlayınca /exec ile biten adresi aşağıya yapıştırın.
+        // ============================================================
+        const BILDIRIM_ARACI_URL = 'https://script.google.com/macros/s/AKfycbzOIg-rbYAkTeEJm3Q8kGEU84aVwXSJkWX92Tk1GMj5GfVIfrvDsdiEsEKvTBU78Gcm6g/exec';
+
+        function bildirimGonder(mesaj) {
+            if (!BILDIRIM_ARACI_URL.startsWith('https://')) {
+                console.error('Bildirim gönderilmedi: BILDIRIM_ARACI_URL ayarlanmamış.');
+                return;
+            }
+            // text/plain: Apps Script CORS ön kontrolünü (preflight) desteklemez.
+            fetch(BILDIRIM_ARACI_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ uygulama: 'rezervasyon', mesaj }),
+                keepalive: true
+            })
+                .then(r => r.json())
+                .then(s => { if (!s.ok) console.error('Bildirim iletilemedi:', s.hata); })
+                .catch(err => console.error('Bildirim aracısına ulaşılamadı:', err));
         }
 
         function App() {
@@ -669,7 +679,7 @@
                         try { localStorage.setItem('rz_talep_gorulen', JSON.stringify(next)); } catch (e) {}
                         return next;
                     });
-                    ntfyGonder('Yeni rezervasyon talebi', `${isim} · ${activeLocation} · ${formatDateStrDisplay(day.dateStr)} · ${lesson.label}`);
+                    bildirimGonder(`${isim} · ${activeLocation} · ${formatDateStrDisplay(day.dateStr)} · ${lesson.label}`);
                     setTalepGonderiliyor(false);
                     setEditingCell(null);
                 }).catch(err => {
